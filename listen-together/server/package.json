@@ -1,0 +1,16 @@
+{
+  "name": "listen-together-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch index.js",
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "multer": "^2.5.0",
+    "music-metadata": "^11.7.0",
+    "ws": "^8.18.3"
+  }
+}

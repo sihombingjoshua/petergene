@@ -1,0 +1,16 @@
+{
+  "name": "listen-together",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Share a song, listen together, read the lyrics in sync.",
+  "scripts": {
+    "dev": "concurrently -n server,web -c yellow,cyan \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "npm --prefix server run dev",
+    "dev:web": "npm --prefix web run dev",
+    "build": "npm --prefix web run build",
+    "start": "npm --prefix server start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
