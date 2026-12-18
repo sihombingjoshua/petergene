@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlayerApi } from './usePlayer';
-import type { RoomStateMsg } from './types';
+import type { QueueItem, RoomStateMsg } from './types';
+import { getPref } from './prefs';
 
 type Role = 'host' | 'guest';
 
@@ -10,8 +11,17 @@ interface RoomApi {
   members: number;
   offsetMs: number;
   notice: string | null;
+  queue: QueueItem[];
+  currentUid: string | null;
+  currentSongId: string | null;
   controlToggle(): void;
   controlSeek(t: number): void;
+  addToQueue(songId: string): void;
+  moveInQueue(uid: string, toIndex: number): void;
+  removeFromQueue(uid: string): void;
+  jumpTo(uid: string): void;
+  next(): void;
+  prev(): void;
 }
 
 interface ServerMsg {
@@ -19,12 +29,15 @@ interface ServerMsg {
   [key: string]: unknown;
 }
 
-export function useRoom(code: string, songId: string | null, player: PlayerApi): RoomApi {
+export function useRoom(code: string, player: PlayerApi): RoomApi {
   const [connected, setConnected] = useState(false);
   const [role, setRole] = useState<Role>('guest');
   const [members, setMembers] = useState(1);
   const [offsetMs, setOffsetMs] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [currentUid, setCurrentUid] = useState<string | null>(null);
+  const [currentSongId, setCurrentSongId] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const roleRef = useRef<Role>('guest');
@@ -33,10 +46,10 @@ export function useRoom(code: string, songId: string | null, player: PlayerApi):
   const stateRef = useRef<RoomStateMsg | null>(null);
   const welcomeRef = useRef<RoomStateMsg | null>(null);
   const playerRef = useRef(player);
-  const songIdRef = useRef(songId);
+  const currentSongIdRef = useRef<string | null>(null);
   const noticeTimer = useRef<number | undefined>(undefined);
   playerRef.current = player;
-  songIdRef.current = songId;
+  currentSongIdRef.current = currentSongId;
 
   const showNotice = useCallback((text: string) => {
     setNotice(text);
@@ -51,13 +64,14 @@ export function useRoom(code: string, songId: string | null, player: PlayerApi):
 
   const sendState = useCallback(() => {
     const p = playerRef.current;
-    if (!p.ready) return;
-    send({ t: 'state', songId: songIdRef.current, position: p.getTime(), playing: p.playing });
+    const songId = currentSongIdRef.current;
+    if (!p.ready || !songId || p.songId !== songId) return;
+    send({ t: 'state', songId, position: p.getTime(), playing: p.playing });
   }, [send]);
 
   const applyState = useCallback((state: RoomStateMsg) => {
     const p = playerRef.current;
-    if (!p.ready) return;
+    if (!p.ready || p.songId !== state.songId) return;
     const target = state.position + (state.playing ? (Date.now() + offsetRef.current - state.at) / 1000 : 0);
     if (Math.abs(p.getTime() - target) > 0.6) p.seek(target);
     if (state.playing && !p.playing) p.play();
@@ -65,11 +79,20 @@ export function useRoom(code: string, songId: string | null, player: PlayerApi):
   }, []);
 
   useEffect(() => {
+    stateRef.current = null;
+    welcomeRef.current = null;
+    currentSongIdRef.current = null;
+    setQueue([]);
+    setCurrentUid(null);
+    setCurrentSongId(null);
+  }, [code]);
+
+  useEffect(() => {
     let stopped = false;
     let retry: number | undefined;
 
     const connect = () => {
-      const token = localStorage.getItem(`ln:host:${code}`) || '';
+      const token = getPref(`host:${code}`) || '';
       const ws = new WebSocket(
         `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?room=${encodeURIComponent(code)}&host=${token}`
       );
@@ -97,15 +120,34 @@ export function useRoom(code: string, songId: string | null, player: PlayerApi):
             const state = msg.state as RoomStateMsg & { now: number };
             stateRef.current = state;
             welcomeRef.current = state;
+            currentSongIdRef.current = state.songId;
+            setCurrentSongId(state.songId);
+            setQueue(Array.isArray(msg.queue) ? (msg.queue as QueueItem[]) : []);
+            setCurrentUid(typeof msg.currentUid === 'string' ? msg.currentUid : null);
             break;
           }
           case 'members':
             setMembers(Number(msg.count) || 1);
             break;
-          case 'state':
-            stateRef.current = msg as unknown as RoomStateMsg;
-            if (roleRef.current === 'guest') applyState(msg as unknown as RoomStateMsg);
+          case 'queue': {
+            setQueue(Array.isArray(msg.queue) ? (msg.queue as QueueItem[]) : []);
+            setCurrentUid(typeof msg.currentUid === 'string' ? msg.currentUid : null);
+            if (typeof msg.songId === 'string') {
+              currentSongIdRef.current = msg.songId;
+              setCurrentSongId(msg.songId);
+            }
             break;
+          }
+          case 'state': {
+            const state = msg as unknown as RoomStateMsg;
+            stateRef.current = state;
+            if (typeof state.songId === 'string' && state.songId !== currentSongIdRef.current) {
+              currentSongIdRef.current = state.songId;
+              setCurrentSongId(state.songId);
+            }
+            if (roleRef.current === 'guest') applyState(state);
+            break;
+          }
           case 'host':
             if (typeof msg.name === 'string') showNotice(`${msg.name} sekarang host`);
             break;
@@ -192,5 +234,29 @@ export function useRoom(code: string, songId: string | null, player: PlayerApi):
     [send, sendState]
   );
 
-  return { connected, role, members, offsetMs, notice, controlToggle, controlSeek };
+  const addToQueue = useCallback((songId: string) => send({ t: 'queue:add', songId }), [send]);
+  const moveInQueue = useCallback((uid: string, toIndex: number) => send({ t: 'queue:move', uid, toIndex }), [send]);
+  const removeFromQueue = useCallback((uid: string) => send({ t: 'queue:remove', uid }), [send]);
+  const jumpTo = useCallback((uid: string) => send({ t: 'queue:jump', uid }), [send]);
+  const next = useCallback(() => send({ t: 'queue:next' }), [send]);
+  const prev = useCallback(() => send({ t: 'queue:prev' }), [send]);
+
+  return {
+    connected,
+    role,
+    members,
+    offsetMs,
+    notice,
+    queue,
+    currentUid,
+    currentSongId,
+    controlToggle,
+    controlSeek,
+    addToQueue,
+    moveInQueue,
+    removeFromQueue,
+    jumpTo,
+    next,
+    prev
+  };
 }

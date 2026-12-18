@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const MAX_QUEUE = 100;
 
 function newCode() {
   let out = '';
@@ -10,7 +11,11 @@ function newCode() {
   return out;
 }
 
-export function createRooms(httpServer) {
+function newUid() {
+  return crypto.randomBytes(6).toString('hex');
+}
+
+export function createRooms(httpServer, { songSummary = (id) => ({ id }) } = {}) {
   const rooms = new Map();
   const wss = new WebSocketServer({ noServer: true });
 
@@ -23,15 +28,53 @@ export function createRooms(httpServer) {
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req, url));
   });
 
+  function queuePayload(room) {
+    return {
+      t: 'queue',
+      queue: room.queue.map((item) => ({ uid: item.uid, ...songSummary(item.songId) })),
+      currentUid: room.currentUid,
+      songId: room.state.songId
+    };
+  }
+
+  function currentIndex(room) {
+    return room.queue.findIndex((item) => item.uid === room.currentUid);
+  }
+
+  function setCurrent(room, uid, { play = false } = {}) {
+    const item = room.queue.find((entry) => entry.uid === uid);
+    if (!item) return;
+    room.currentUid = item.uid;
+    room.state = {
+      songId: item.songId,
+      position: 0,
+      playing: play,
+      at: Date.now()
+    };
+    broadcast(room, queuePayload(room));
+    broadcast(room, { t: 'state', ...room.state });
+  }
+
+  function advance(room, delta) {
+    const index = currentIndex(room);
+    if (index < 0) return;
+    const next = index + delta;
+    if (next < 0 || next >= room.queue.length) return;
+    setCurrent(room, room.queue[next].uid, { play: true });
+  }
+
   function createRoom(songId) {
     let code = newCode();
     while (rooms.has(code)) code = newCode();
+    const entry = { uid: newUid(), songId };
     const room = {
       code,
       hostToken: crypto.randomBytes(12).toString('hex'),
       members: new Set(),
       host: null,
       state: { songId, position: 0, playing: false, at: Date.now() },
+      queue: [entry],
+      currentUid: entry.uid,
       emptySince: Date.now()
     };
     rooms.set(code, room);
@@ -50,6 +93,10 @@ export function createRooms(httpServer) {
     for (const member of room.members) {
       if (member !== except) send(member, msg);
     }
+  }
+
+  function notice(ws, text) {
+    send(ws, { t: 'notice', text });
   }
 
   function membersMsg(room) {
@@ -99,6 +146,8 @@ export function createRooms(httpServer) {
       role: room.host === ws ? 'host' : 'guest',
       host: hostName(room),
       state: { ...room.state, now: Date.now() },
+      queue: queuePayload(room).queue,
+      currentUid: room.currentUid,
       count: room.members.size
     });
     broadcast(room, membersMsg(room));
@@ -121,8 +170,9 @@ export function createRooms(httpServer) {
             send(ws, { t: 'notice', text: 'Hanya host yang menyiarkan posisi.' });
             return;
           }
+          if (msg.songId && msg.songId !== room.state.songId) return;
           room.state = {
-            songId: msg.songId || room.state.songId,
+            songId: room.state.songId,
             position: Number(msg.position) || 0,
             playing: !!msg.playing,
             at: Date.now()
@@ -142,6 +192,60 @@ export function createRooms(httpServer) {
           }
           break;
         }
+        case 'queue:add': {
+          const songId = String(msg.songId || '');
+          if (!songSummary(songId)) {
+            notice(ws, 'Lagu tidak ditemukan');
+            return;
+          }
+          if (room.queue.length >= MAX_QUEUE) {
+            notice(ws, 'Antrean sudah penuh');
+            return;
+          }
+          room.queue.push({ uid: newUid(), songId });
+          broadcast(room, queuePayload(room));
+          break;
+        }
+        case 'queue:move': {
+          const from = room.queue.findIndex((item) => item.uid === msg.uid);
+          const to = Number(msg.toIndex);
+          if (from < 0 || !Number.isInteger(to)) return;
+          const target = Math.max(0, Math.min(to, room.queue.length - 1));
+          if (from === target) return;
+          const [item] = room.queue.splice(from, 1);
+          room.queue.splice(target, 0, item);
+          broadcast(room, queuePayload(room));
+          break;
+        }
+        case 'queue:remove': {
+          if (room.queue.length <= 1) {
+            notice(ws, 'Antrean minimal satu lagu');
+            return;
+          }
+          const index = room.queue.findIndex((item) => item.uid === msg.uid);
+          if (index < 0) return;
+          if (room.queue[index].uid === room.currentUid) {
+            notice(ws, 'Lagu yang sedang diputar tidak bisa dihapus');
+            return;
+          }
+          room.queue.splice(index, 1);
+          broadcast(room, queuePayload(room));
+          break;
+        }
+        case 'queue:jump': {
+          if (room.host !== ws) {
+            notice(ws, 'Hanya host yang bisa memilih lagu');
+            return;
+          }
+          setCurrent(room, String(msg.uid || ''), { play: true });
+          break;
+        }
+        case 'queue:next':
+          if (room.host === ws) advance(room, 1);
+          break;
+        case 'queue:prev':
+          if (room.host === ws) advance(room, -1);
+          break;
         case 'rename': {
           ws.meta.name = String(msg.name || 'Tamu').slice(0, 24);
           broadcast(room, membersMsg(room));

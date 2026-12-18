@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/api';
+import { setPref } from '../lib/prefs';
 import type { Song } from '../lib/types';
 import { usePlayer } from '../lib/usePlayer';
 import { ListenView } from '../components/ListenView';
@@ -29,7 +30,7 @@ export function Share() {
     setError(null);
     try {
       const room = await api.createRoom(song.id);
-      localStorage.setItem(`ln:host:${room.code}`, room.hostToken);
+      setPref(`host:${room.code}`, room.hostToken);
       navigate(`/r/${room.code}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal membuka room');
@@ -85,7 +86,6 @@ export function Share() {
         player={player}
         onToggle={player.toggle}
         onSeek={player.seek}
-        onSong={setSong}
       />
     </div>
   );

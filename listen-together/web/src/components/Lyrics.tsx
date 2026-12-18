@@ -2,36 +2,28 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { Song } from '../lib/types';
 import { activeLine } from '../lib/lrc';
 import { parseLyrics } from '../lib/rawLyrics';
-import { api } from '../lib/api';
-import { MinusIcon, PlusIcon, SearchIcon } from './icons';
+import { getPref, setPref } from '../lib/prefs';
+import { CollapseIcon, ExpandIcon, MinusIcon, PlusIcon } from './icons';
 
 interface LyricsProps {
   song: Song;
   time: number;
   onSeek(t: number): void;
-  onSong(next: Song): void;
 }
 
-export function Lyrics({ song, time, onSeek, onSong }: LyricsProps) {
+export function Lyrics({ song, time, onSeek }: LyricsProps) {
   const [offset, setOffset] = useState(0);
   const [manual, setManual] = useState(false);
-  const [showSearch, setShowSearch] = useState(false);
-  const [showPaste, setShowPaste] = useState(false);
-  const [query, setQuery] = useState('');
-  const [pasted, setPasted] = useState('');
-  const [busy, setBusy] = useState<'search' | 'save' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
 
+  const sectionRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
-    const raw = localStorage.getItem(`ln:offset:${song.id}`);
+    const raw = getPref(`offset:${song.id}`);
     setOffset(raw ? Number(raw) : 0);
     setManual(false);
-    setShowSearch(false);
-    setShowPaste(false);
-    setError(null);
   }, [song.id]);
 
   const lines = useMemo(() => (song.lyrics?.lrc ? parseLyrics(song.lyrics.lrc) : []), [song.lyrics?.lrc]);
@@ -45,48 +37,66 @@ export function Lyrics({ song, time, onSeek, onSong }: LyricsProps) {
     lineRefs.current[active]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [active, manual]);
 
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) setExpanded(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setExpanded(false);
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [expanded]);
+
+  async function toggleFullscreen() {
+    if (expanded) {
+      setExpanded(false);
+      if (document.fullscreenElement) {
+        try {
+          await document.exitFullscreen();
+        } catch {
+          // browser may refuse if not in fullscreen
+        }
+      }
+      return;
+    }
+
+    setExpanded(true);
+    const element = sectionRef.current;
+    if (element?.requestFullscreen) {
+      try {
+        await element.requestFullscreen();
+      } catch {
+        // keep the overlay fallback
+      }
+    }
+  }
+
   function changeOffset(delta: number) {
     setOffset((prev) => {
       const next = Math.round((prev + delta) * 10) / 10;
-      localStorage.setItem(`ln:offset:${song.id}`, String(next));
+      setPref(`offset:${song.id}`, String(next));
       return next;
     });
-  }
-
-  async function runSearch() {
-    setBusy('search');
-    setError(null);
-    try {
-      const next = await api.searchLyrics(song.id, query.trim() || undefined);
-      onSong(next);
-      setShowSearch(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Pencarian gagal');
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function runSave() {
-    if (!pasted.trim()) return;
-    setBusy('save');
-    setError(null);
-    try {
-      const next = await api.saveLyrics(song.id, pasted);
-      onSong(next);
-      setShowPaste(false);
-      setPasted('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan');
-    } finally {
-      setBusy(null);
-    }
   }
 
   const plainLines = song.lyrics?.plain && !synced ? song.lyrics.plain.split(/\r?\n/) : [];
 
   return (
-    <section className="lyrics-column">
+    <section ref={sectionRef} className={`lyrics-column${expanded ? ' expanded' : ''}`}>
       <div className="lyrics-head">
         <div className="lyrics-source">
           <span className="eyebrow">Lirik</span>
@@ -119,46 +129,19 @@ export function Lyrics({ song, time, onSeek, onSong }: LyricsProps) {
               </button>
             </div>
           )}
-          <button type="button" className="text-btn" onClick={() => { setShowSearch((v) => !v); setShowPaste(false); }}>
-            <SearchIcon /> Cari
-          </button>
-          <button type="button" className="text-btn" onClick={() => { setShowPaste((v) => !v); setShowSearch(false); }}>
-            Tempel LRC
-          </button>
+          {(synced || plainLines.length > 0) && (
+            <button
+              type="button"
+              className="text-btn"
+              onClick={toggleFullscreen}
+              aria-pressed={expanded}
+              aria-label={expanded ? 'Keluar dari layar penuh' : 'Tampilkan lirik layar penuh'}
+            >
+              {expanded ? <CollapseIcon /> : <ExpandIcon />} {expanded ? 'Keluar' : 'Layar penuh'}
+            </button>
+          )}
         </div>
       </div>
-
-      {showSearch && (
-        <div className="inline-form">
-          <input
-            className="text-input small"
-            value={query}
-            placeholder="Judul atau artis (kosongkan untuk cari otomatis)"
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && runSearch()}
-          />
-          <button type="button" className="btn small" disabled={busy === 'search'} onClick={runSearch}>
-            {busy === 'search' ? 'Mencari…' : 'Cari lirik'}
-          </button>
-        </div>
-      )}
-
-      {showPaste && (
-        <div className="inline-form column">
-          <textarea
-            className="textarea"
-            rows={6}
-            value={pasted}
-            placeholder={'Tempel lirik di sini: LRC, LRC enhanced (<mm:ss.xx>), TTML, QRC, atau YRC\n[00:12.40] Baris pertama\n[00:18.02] <00:18.02>Ka<00:18.40>ta <00:18.80>per <00:19.10>su<00:19.30>ku <00:19.60>ka<00:19.90>ta'}
-            onChange={(e) => setPasted(e.target.value)}
-          />
-          <button type="button" className="btn small" disabled={busy === 'save' || !pasted.trim()} onClick={runSave}>
-            {busy === 'save' ? 'Menyimpan…' : 'Simpan lirik'}
-          </button>
-        </div>
-      )}
-
-      {error && <p className="form-error">{error}</p>}
 
       {synced ? (
         <div className="lyrics-wrap">
@@ -213,7 +196,7 @@ export function Lyrics({ song, time, onSeek, onSong }: LyricsProps) {
       ) : (
         <div className="lyrics-empty">
           <p className="empty-title">Belum ada lirik untuk lagu ini.</p>
-          <p className="empty-copy">Cari otomatis di LRCLib, atau tempel lirik bertimestamp (LRC, TTML, QRC, YRC) agar tampil tersinkron hingga per suku kata.</p>
+          <p className="empty-copy">Lirik dicari otomatis saat lagu dibagikan. Jika tidak ditemukan, lagu tetap bisa diputar tanpa lirik.</p>
         </div>
       )}
     </section>

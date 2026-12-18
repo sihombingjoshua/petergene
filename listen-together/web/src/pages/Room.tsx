@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import type { Song } from '../lib/types';
 import { usePlayer } from '../lib/usePlayer';
 import { useRoom } from '../lib/useRoom';
 import { ListenView } from '../components/ListenView';
+import { Playlist } from '../components/Playlist';
 import { CopyIcon, DotIcon, UsersIcon } from '../components/icons';
 
 export function Room() {
@@ -15,16 +16,72 @@ export function Room() {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const player = usePlayer(song);
-  const room = useRoom(code, song?.id ?? null, player);
+  const room = useRoom(code, player);
+
+  const pendingPlayRef = useRef(false);
+  const lastRoomSongRef = useRef<string | null>(null);
+  const handledEndRef = useRef(false);
 
   useEffect(() => {
     if (!code) return;
+    let cancelled = false;
+    setSong(null);
+    setError(null);
     api
       .room(code)
       .then((info) => api.song(info.songId))
-      .then(setSong)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Room tidak ditemukan'));
+      .then((next) => {
+        if (!cancelled) setSong((current) => current ?? next);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Room tidak ditemukan');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [code]);
+
+  useEffect(() => {
+    const id = room.currentSongId;
+    if (!id || id === song?.id) return;
+    let cancelled = false;
+    api
+      .song(id)
+      .then((next) => {
+        if (!cancelled) setSong(next);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Gagal memuat lagu');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [room.currentSongId, song?.id]);
+
+  useEffect(() => {
+    const id = room.currentSongId;
+    if (!id) return;
+    if (lastRoomSongRef.current && lastRoomSongRef.current !== id && room.role === 'host') {
+      pendingPlayRef.current = true;
+    }
+    lastRoomSongRef.current = id;
+  }, [room.currentSongId, room.role]);
+
+  useEffect(() => {
+    if (!pendingPlayRef.current || !player.ready || player.songId !== room.currentSongId) return;
+    pendingPlayRef.current = false;
+    player.play();
+  }, [player.ready, player.songId, player.play, room.currentSongId]);
+
+  useEffect(() => {
+    if (!player.ended) {
+      handledEndRef.current = false;
+      return;
+    }
+    if (handledEndRef.current || room.role !== 'host') return;
+    handledEndRef.current = true;
+    room.next();
+  }, [player.ended, room.role, room.next]);
 
   async function copyRoom() {
     try {
@@ -93,7 +150,18 @@ export function Room() {
         player={player}
         onToggle={room.controlToggle}
         onSeek={room.controlSeek}
-        onSong={setSong}
+      />
+
+      <Playlist
+        queue={room.queue}
+        currentUid={room.currentUid}
+        role={room.role}
+        onAdd={room.addToQueue}
+        onMove={room.moveInQueue}
+        onRemove={room.removeFromQueue}
+        onJump={room.jumpTo}
+        onNext={room.next}
+        onPrev={room.prev}
       />
     </div>
   );

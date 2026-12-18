@@ -95,15 +95,6 @@ export function NoteIcon({ size = 24 }: IconProps) {
   );
 }
 
-export function SearchIcon({ size = 16 }: IconProps) {
-  return (
-    <svg {...base(size)}>
-      <circle cx="11" cy="11" r="6.5" />
-      <path d="m16 16 5 5" />
-    </svg>
-  );
-}
-
 export function MinusIcon({ size = 14 }: IconProps) {
   return (
     <svg {...base(size)}>
@@ -116,6 +107,22 @@ export function PlusIcon({ size = 14 }: IconProps) {
   return (
     <svg {...base(size)}>
       <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+export function ExpandIcon({ size = 16 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" />
+    </svg>
+  );
+}
+
+export function CollapseIcon({ size = 16 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      <path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5" />
     </svg>
   );
 }

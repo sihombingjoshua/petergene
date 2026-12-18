@@ -12,7 +12,7 @@ export function Masthead() {
     <header className="masthead">
       <div className="container masthead-inner">
         <Link to="/" className="brand">
-          Liner Notes
+          Peter Gene
         </Link>
         <div className="masthead-meta">
           <span>{today}</span>

@@ -27,3 +27,13 @@ export interface RoomStateMsg {
   playing: boolean;
   at: number;
 }
+
+export interface QueueItem {
+  uid: string;
+  id: string;
+  title: string;
+  artist: string;
+  kind: 'youtube' | 'upload';
+  duration: number | null;
+  cover: string | null;
+}

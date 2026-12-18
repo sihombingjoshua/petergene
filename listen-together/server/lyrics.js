@@ -1,4 +1,4 @@
-const USER_AGENT = 'LinerNotes/0.1 (local music sharing app)';
+const USER_AGENT = 'PeterGene/0.1 (local music sharing app)';
 
 const LRCLIB = 'https://lrclib.net/api';
 const UNISON = 'https://unison.betterlyrics.org/lyrics';

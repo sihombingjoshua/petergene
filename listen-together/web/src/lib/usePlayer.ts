@@ -7,7 +7,9 @@ export interface PlayerApi {
   duration: number;
   playing: boolean;
   ready: boolean;
+  ended: boolean;
   isYoutube: boolean;
+  songId: string | null;
   audioRef: React.RefObject<HTMLAudioElement>;
   ytHostRef: React.RefObject<HTMLDivElement>;
   play(): void;
@@ -21,12 +23,19 @@ export function usePlayer(song: Song | null): PlayerApi {
   const audioRef = useRef<HTMLAudioElement>(null);
   const ytHostRef = useRef<HTMLDivElement>(null);
   const ytRef = useRef<YTPlayer | null>(null);
-  const [snap, setSnap] = useState({ time: 0, duration: 0, playing: false, ready: false });
+  const [snap, setSnap] = useState({
+    time: 0,
+    duration: 0,
+    playing: false,
+    ready: false,
+    ended: false,
+    readySongId: null as string | null
+  });
 
   const isYoutube = song?.kind === 'youtube';
 
   useEffect(() => {
-    setSnap({ time: 0, duration: song?.duration || 0, playing: false, ready: false });
+    setSnap({ time: 0, duration: song?.duration || 0, playing: false, ready: false, ended: false, readySongId: null });
     if (!song || song.kind !== 'youtube' || !song.ytId) return;
     let cancelled = false;
 
@@ -48,7 +57,15 @@ export function usePlayer(song: Song | null): PlayerApi {
         },
         events: {
           onReady: (event: { target: YTPlayer }) => {
-            setSnap((s) => ({ ...s, ready: true, duration: event.target.getDuration() }));
+            setSnap((s) => ({
+              ...s,
+              ready: true,
+              readySongId: song?.id ?? null,
+              duration: event.target.getDuration()
+            }));
+          },
+          onStateChange: (event: { data: number }) => {
+            if (event.data === 0) setSnap((s) => ({ ...s, ended: true, playing: false }));
           }
         }
       });
@@ -69,12 +86,16 @@ export function usePlayer(song: Song | null): PlayerApi {
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    const onMeta = () => setSnap((s) => ({ ...s, ready: true, duration: audio.duration }));
+    const onMeta = () =>
+      setSnap((s) => ({ ...s, ready: true, readySongId: song?.id ?? null, duration: audio.duration }));
+    const onEnded = () => setSnap((s) => ({ ...s, ended: true, playing: false }));
     audio.addEventListener('loadedmetadata', onMeta);
     audio.addEventListener('durationchange', onMeta);
+    audio.addEventListener('ended', onEnded);
     return () => {
       audio.removeEventListener('loadedmetadata', onMeta);
       audio.removeEventListener('durationchange', onMeta);
+      audio.removeEventListener('ended', onEnded);
     };
   }, [song?.id]);
 
@@ -97,7 +118,8 @@ export function usePlayer(song: Song | null): PlayerApi {
           time,
           playing,
           duration: duration || s.duration,
-          ready: s.ready || duration > 0
+          ready: s.ready || duration > 0,
+          ended: playing ? false : s.ended
         }));
       }
     };
@@ -137,5 +159,14 @@ export function usePlayer(song: Song | null): PlayerApi {
     []
   );
 
-  return { ...snap, ...controls, isYoutube, audioRef, ytHostRef };
+  const { readySongId, ...rest } = snap;
+  return {
+    ...rest,
+    ready: snap.ready && readySongId !== null && readySongId === song?.id,
+    ...controls,
+    isYoutube,
+    songId: readySongId,
+    audioRef,
+    ytHostRef
+  };
 }

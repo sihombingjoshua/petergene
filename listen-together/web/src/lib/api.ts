@@ -17,18 +17,6 @@ export const api = {
       body: JSON.stringify({ url })
     }),
   upload: (form: FormData) => request<Song>('/api/songs/upload', { method: 'POST', body: form }),
-  searchLyrics: (id: string, query?: string) =>
-    request<Song>(`/api/songs/${id}/lyrics`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(query ? { query } : {})
-    }),
-  saveLyrics: (id: string, lrc: string) =>
-    request<Song>(`/api/songs/${id}/lyrics`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lrc })
-    }),
   createRoom: (songId: string) =>
     request<{ code: string; hostToken: string }>('/api/rooms', {
       method: 'POST',

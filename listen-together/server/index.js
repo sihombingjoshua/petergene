@@ -24,7 +24,20 @@ fs.mkdirSync(COVER_DIR, { recursive: true });
 const store = createStore(DATA_DIR);
 const app = express();
 const server = http.createServer(app);
-const rooms = createRooms(server);
+const rooms = createRooms(server, {
+  songSummary: (id) => {
+    const song = store.find(id);
+    if (!song) return null;
+    return {
+      id: song.id,
+      title: song.title,
+      artist: song.artist,
+      kind: song.kind,
+      duration: song.duration,
+      cover: song.cover
+    };
+  }
+});
 
 app.use(express.json({ limit: '2mb' }));
 
@@ -85,7 +98,7 @@ function cleanTitle(title) {
 async function fetchYoutubeMeta(id) {
   const res = await fetch(
     `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}&format=json`,
-    { headers: { 'User-Agent': 'LinerNotes/0.1' } }
+    { headers: { 'User-Agent': 'PeterGene/0.1' } }
   );
   if (!res.ok) throw new Error('Video tidak ditemukan');
   return res.json();
@@ -236,33 +249,6 @@ app.post('/api/songs/upload', upload.fields([{ name: 'audio', maxCount: 1 }, { n
       song = await autoLyrics(song);
     }
     res.status(201).json(publicSong(song));
-  } catch (err) {
-    next(err);
-  }
-});
-
-app.post('/api/songs/:id/lyrics', async (req, res, next) => {
-  try {
-    const song = store.find(req.params.id);
-    if (!song) return res.status(404).json({ error: 'Lagu tidak ditemukan' });
-    const { query, lrc, plain } = req.body || {};
-
-    if (typeof lrc === 'string' && lrc.trim()) {
-      const updated = store.update(song.id, {
-        lyrics: { source: 'Manual', lrc, plain: plain || lrc, matchedTitle: null, matchedArtist: null, updatedAt: new Date().toISOString() }
-      });
-      return res.json(publicSong(updated));
-    }
-
-    const lyrics = await findLyrics({
-      title: song.title,
-      artist: song.artist,
-      duration: song.duration,
-      videoId: song.ytId,
-      query: query?.trim() || undefined
-    });
-    if (!lyrics) return res.status(404).json({ error: 'Lirik tidak ditemukan di LRCLib' });
-    res.json(publicSong(attachLyrics(song, lyrics)));
   } catch (err) {
     next(err);
   }
