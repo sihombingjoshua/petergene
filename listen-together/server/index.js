@@ -8,7 +8,7 @@ import multer from 'multer';
 import { parseFile } from 'music-metadata';
 
 import { createStore, newId } from './store.js';
-import { searchLyrics } from './lyrics.js';
+import { findLyrics } from './lyrics.js';
 import { createRooms } from './rooms.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -119,10 +119,11 @@ function attachLyrics(song, lyrics) {
 
 async function autoLyrics(song) {
   try {
-    const lyrics = await searchLyrics({
+    const lyrics = await findLyrics({
       title: cleanTitle(song.title),
       artist: song.artist,
-      duration: song.duration
+      duration: song.duration,
+      videoId: song.ytId
     });
     return attachLyrics(song, lyrics);
   } catch (err) {
@@ -253,10 +254,11 @@ app.post('/api/songs/:id/lyrics', async (req, res, next) => {
       return res.json(publicSong(updated));
     }
 
-    const lyrics = await searchLyrics({
+    const lyrics = await findLyrics({
       title: song.title,
       artist: song.artist,
       duration: song.duration,
+      videoId: song.ytId,
       query: query?.trim() || undefined
     });
     if (!lyrics) return res.status(404).json({ error: 'Lirik tidak ditemukan di LRCLib' });
