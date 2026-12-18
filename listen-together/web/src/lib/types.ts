@@ -21,6 +21,13 @@ export interface Song {
   createdAt: string;
 }
 
+export interface YoutubeSearchResult {
+  id: string;
+  title: string;
+  artist: string;
+  thumbnail: string;
+}
+
 export interface RoomStateMsg {
   songId: string;
   position: number;

@@ -1,4 +1,4 @@
-import type { Song } from './types';
+import type { Song, YoutubeSearchResult } from './types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, options);
@@ -16,6 +16,16 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url })
     }),
+  fromYoutubeId: (id: string) =>
+    request<Song>('/api/songs/youtube', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id })
+    }),
+  searchYoutube: async (q: string) =>
+    (
+      await request<{ results: YoutubeSearchResult[] }>(`/api/youtube/search?q=${encodeURIComponent(q)}`)
+    ).results,
   upload: (form: FormData) => request<Song>('/api/songs/upload', { method: 'POST', body: form }),
   createRoom: (songId: string) =>
     request<{ code: string; hostToken: string }>('/api/rooms', {

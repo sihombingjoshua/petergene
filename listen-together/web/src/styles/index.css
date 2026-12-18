@@ -344,12 +344,6 @@ img {
   line-height: 1.6;
 }
 
-.field-row {
-  display: flex;
-  gap: 14px;
-  align-items: flex-end;
-}
-
 .field-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1170,6 +1164,82 @@ img {
   color: var(--muted);
 }
 
+/* ---------- youtube search ---------- */
+
+.yt-add-form {
+  display: flex;
+  gap: 14px;
+  align-items: flex-end;
+}
+
+.yt-add-form .text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.yt-add-form .btn {
+  white-space: nowrap;
+}
+
+.queue-add-form .yt-add-form {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.yt-results-note {
+  margin: 12px 0 0;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.yt-results {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.yt-result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.yt-result-thumb {
+  flex: none;
+  width: 56px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border: 1px solid var(--line);
+}
+
+.yt-result-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.yt-result-title {
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.yt-result-artist {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
 /* ---------- footer ---------- */
 
 .site-footer {
@@ -1277,7 +1347,7 @@ img {
     align-items: flex-start;
   }
 
-  .field-row {
+  .yt-add-form {
     flex-direction: column;
     align-items: stretch;
   }

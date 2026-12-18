@@ -95,6 +95,102 @@ function cleanTitle(title) {
     .trim();
 }
 
+const YTM_SEARCH_URL = 'https://music.youtube.com/youtubei/v1/search?prettyPrint=false';
+const YTM_CLIENT = { clientName: 'WEB_REMIX', clientVersion: '1.20251120.01.00', hl: 'id', gl: 'ID' };
+const SEARCH_TTL_MS = 5 * 60 * 1000;
+const searchCache = new Map();
+
+function collectMusicItems(node, out) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const child of node) collectMusicItems(child, out);
+    return;
+  }
+  if (node.musicResponsiveListItemRenderer) out.push(node.musicResponsiveListItemRenderer);
+  for (const value of Object.values(node)) collectMusicItems(value, out);
+}
+
+function columnRuns(column) {
+  return column?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [];
+}
+
+function columnText(column) {
+  return columnRuns(column).map((run) => run.text).join('').trim();
+}
+
+function artistFromRuns(runs) {
+  const out = [];
+  runs.forEach((run, index) => {
+    if (run.navigationEndpoint?.browseEndpoint) out.push(run.text);
+    else if (
+      /^[\s&,×·+x]+$/i.test(run.text) &&
+      out.length &&
+      runs.slice(index + 1).some((next) => next.navigationEndpoint?.browseEndpoint)
+    ) {
+      out.push(run.text);
+    }
+  });
+  return out.join('').trim();
+}
+
+function firstVideoId(node) {
+  if (!node || typeof node !== 'object') return null;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const id = firstVideoId(child);
+      if (id) return id;
+    }
+    return null;
+  }
+  if (node.watchEndpoint?.videoId) return node.watchEndpoint.videoId;
+  for (const value of Object.values(node)) {
+    const id = firstVideoId(value);
+    if (id) return id;
+  }
+  return null;
+}
+
+async function searchYoutubeMusic(query) {
+  const cached = searchCache.get(query);
+  if (cached && cached.at + SEARCH_TTL_MS > Date.now()) return cached.results;
+
+  const res = await fetch(YTM_SEARCH_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mozilla/5.0',
+      Origin: 'https://music.youtube.com'
+    },
+    body: JSON.stringify({ context: { client: YTM_CLIENT }, query }),
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!res.ok) throw new Error('Pencarian YouTube Music gagal');
+
+  const items = [];
+  collectMusicItems(await res.json(), items);
+
+  const results = [];
+  const seen = new Set();
+  for (const item of items) {
+    const id = item.playlistItemData?.videoId || firstVideoId(item);
+    if (!id || seen.has(id)) continue;
+    const columns = item.flexColumns || [];
+    const title = columnText(columns[0]);
+    if (!title) continue;
+    seen.add(id);
+    results.push({
+      id,
+      title,
+      artist: artistFromRuns(columnRuns(columns[1])) || 'Artis tidak diketahui',
+      thumbnail: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`
+    });
+    if (results.length >= 10) break;
+  }
+
+  searchCache.set(query, { at: Date.now(), results });
+  return results;
+}
+
 async function fetchYoutubeMeta(id) {
   const res = await fetch(
     `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}&format=json`,
@@ -162,9 +258,20 @@ app.get('/api/songs/:id', (req, res) => {
   res.json(publicSong(song));
 });
 
+app.get('/api/youtube/search', async (req, res, next) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    if (!q) return res.status(400).json({ error: 'Kata kunci wajib diisi' });
+    res.json({ results: await searchYoutubeMusic(q) });
+  } catch (err) {
+    next(err);
+  }
+});
+
 app.post('/api/songs/youtube', async (req, res, next) => {
   try {
-    const id = youtubeId(req.body?.url);
+    const rawId = String(req.body?.id || '');
+    const id = /^[A-Za-z0-9_-]{11}$/.test(rawId) ? rawId : youtubeId(req.body?.url);
     if (!id) return res.status(400).json({ error: 'Link YouTube tidak valid' });
     const existing = store.all().find((s) => s.kind === 'youtube' && s.ytId === id);
     if (existing) return res.json(publicSong(existing));

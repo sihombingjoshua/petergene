@@ -1,7 +1,8 @@
-import { useEffect, useState, type DragEvent, type FormEvent } from 'react';
+import { useEffect, useState, type DragEvent } from 'react';
 import { api } from '../lib/api';
 import type { QueueItem, Song } from '../lib/types';
 import { BackIcon, ForwardIcon, PlusIcon } from './icons';
+import { YoutubeAdd } from './YoutubeAdd';
 
 interface PlaylistProps {
   queue: QueueItem[];
@@ -26,9 +27,6 @@ export function Playlist({
   onNext,
   onPrev
 }: PlaylistProps) {
-  const [url, setUrl] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [recent, setRecent] = useState<Song[]>([]);
   const [dragUid, setDragUid] = useState<string | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
@@ -36,22 +34,6 @@ export function Playlist({
   useEffect(() => {
     api.recent().then(setRecent).catch(() => {});
   }, []);
-
-  async function addYoutube(event: FormEvent) {
-    event.preventDefault();
-    if (!url.trim()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const song = await api.fromYoutube(url.trim());
-      onAdd(song.id);
-      setUrl('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menambah lagu');
-    } finally {
-      setBusy(false);
-    }
-  }
 
   function startDrag(event: DragEvent<HTMLLIElement>, uid: string) {
     setDragUid(uid);
@@ -165,19 +147,10 @@ export function Playlist({
         </div>
 
         <aside className="playlist-add">
-          <form className="queue-add-form" onSubmit={addYoutube}>
+          <div className="queue-add-form">
             <span className="eyebrow">Tambah dari YouTube</span>
-            <input
-              className="text-input"
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-              placeholder="https://music.youtube.com/watch?v=…"
-              aria-label="Tautan YouTube"
-            />
-            <button type="submit" className="btn" disabled={busy || !url.trim()}>
-              {busy ? 'Mengambil…' : 'Tambah ke antrean'}
-            </button>
-          </form>
+            <YoutubeAdd onAdded={(song) => onAdd(song.id)} />
+          </div>
 
           {recent.length > 0 && (
             <div className="queue-recent">
@@ -202,8 +175,6 @@ export function Playlist({
               </ul>
             </div>
           )}
-
-          {error && <p className="form-error">{error}</p>}
         </aside>
       </div>
     </section>

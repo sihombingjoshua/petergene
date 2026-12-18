@@ -3,15 +3,15 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import type { Song } from '../lib/types';
 import { ArrowIcon, NoteIcon, UploadIcon } from '../components/icons';
+import { YoutubeAdd } from '../components/YoutubeAdd';
 
 export function Home() {
   const navigate = useNavigate();
-  const [url, setUrl] = useState('');
   const [audio, setAudio] = useState<File | null>(null);
   const [lrc, setLrc] = useState<File | null>(null);
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
-  const [busy, setBusy] = useState<'yt' | 'upload' | null>(null);
+  const [busy, setBusy] = useState<'upload' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [recent, setRecent] = useState<Song[]>([]);
   const [joinCode, setJoinCode] = useState('');
@@ -20,20 +20,6 @@ export function Home() {
   useEffect(() => {
     api.recent().then(setRecent).catch(() => {});
   }, []);
-
-  async function submitYoutube(event: FormEvent) {
-    event.preventDefault();
-    if (!url.trim()) return;
-    setBusy('yt');
-    setError(null);
-    try {
-      const song = await api.fromYoutube(url.trim());
-      navigate(`/s/${song.id}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengambil lagu');
-      setBusy(null);
-    }
-  }
 
   async function submitUpload(event: FormEvent) {
     event.preventDefault();
@@ -98,23 +84,12 @@ export function Home() {
       </section>
 
       <section className="share-forms">
-        <form className="form-block" onSubmit={submitYoutube}>
+        <section className="form-block">
           <span className="form-index">01</span>
           <h2 className="form-title">Dari YouTube</h2>
-          <p className="form-copy">Tempel tautan video atau lagu dari YouTube / YouTube Music.</p>
-          <div className="field-row">
-            <input
-              className="text-input"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://music.youtube.com/watch?v=…"
-              aria-label="Tautan YouTube"
-            />
-            <button type="submit" className="btn btn-primary" disabled={busy !== null || !url.trim()}>
-              {busy === 'yt' ? 'Mengambil…' : 'Bagikan'}
-            </button>
-          </div>
-        </form>
+          <p className="form-copy">Cari lagu di YouTube Music, atau tempel tautan video / lagu.</p>
+          <YoutubeAdd onAdded={(song) => navigate(`/s/${song.id}`)} />
+        </section>
 
         <form className="form-block" onSubmit={submitUpload}>
           <span className="form-index">02</span>
