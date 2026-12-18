@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { Song } from '../lib/types';
 import { activeLine } from '../lib/lrc';
 import { parseLyrics } from '../lib/rawLyrics';
@@ -181,11 +181,18 @@ export function Lyrics({ song, time, onSeek, onSong }: LyricsProps) {
                   onClick={() => onSeek(Math.max(line.t - offset, 0))}
                 >
                   {line.words.length > 0
-                    ? line.words.map((word, j) => (
-                        <span key={j} className={`word${word.t <= clock ? ' sung' : ''}`}>
-                          {word.text}
-                        </span>
-                      ))
+                    ? line.words.map((word, j) => {
+                        const sung = word.t <= clock;
+                        const isNow = sung && (j === line.words.length - 1 || line.words[j + 1].t > clock);
+                        const [, lead = '', core = word.text, trail = ''] = /^(\s*)([\s\S]*?)(\s*)$/.exec(word.text) || [];
+                        return (
+                          <Fragment key={j}>
+                            {lead}
+                            <span className={`word${sung ? ' sung' : ''}${isNow ? ' now' : ''}`}>{core}</span>
+                            {trail}
+                          </Fragment>
+                        );
+                      })
                     : line.text}
                 </button>
               );
