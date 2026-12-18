@@ -737,6 +737,15 @@ img {
   color: var(--muted);
 }
 
+.lyrics-credit {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.lyrics-credit:hover {
+  color: var(--accent);
+}
+
 .lyrics-actions {
   display: flex;
   align-items: center;
@@ -787,6 +796,7 @@ img {
   height: calc(100vh - 300px);
   min-height: 380px;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 26vh 12px 30vh 0;
   scrollbar-width: none;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 86%, transparent 100%);
@@ -813,7 +823,12 @@ img {
   color: var(--ink);
   opacity: 0.34;
   cursor: pointer;
-  transition: opacity 0.3s ease, border-color 0.3s ease;
+  transform-origin: left center;
+  transition:
+    opacity 0.3s ease,
+    border-color 0.3s ease,
+    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    letter-spacing 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .lyric-line:hover {
@@ -823,21 +838,12 @@ img {
 .lyric-line.active {
   opacity: 1;
   border-left-color: var(--accent);
-}
-
-.lyric-line.active::after {
-  content: '';
-  position: absolute;
-  left: 22px;
-  bottom: 2px;
-  height: 1px;
-  width: var(--progress, 0%);
-  background: var(--accent);
-  opacity: 0.45;
+  transform: scale(1.045);
+  letter-spacing: -0.015em;
 }
 
 .lyric-line.past {
-  opacity: 0.2;
+  opacity: 0.16;
 }
 
 .word {

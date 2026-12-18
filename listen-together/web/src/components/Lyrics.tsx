@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Song } from '../lib/types';
-import { activeLine, parseLrc } from '../lib/lrc';
+import { activeLine } from '../lib/lrc';
+import { parseLyrics } from '../lib/rawLyrics';
 import { api } from '../lib/api';
 import { MinusIcon, PlusIcon, SearchIcon } from './icons';
 
@@ -33,7 +34,7 @@ export function Lyrics({ song, time, onSeek, onSong }: LyricsProps) {
     setError(null);
   }, [song.id]);
 
-  const lines = useMemo(() => (song.lyrics?.lrc ? parseLrc(song.lyrics.lrc) : []), [song.lyrics?.lrc]);
+  const lines = useMemo(() => (song.lyrics?.lrc ? parseLyrics(song.lyrics.lrc) : []), [song.lyrics?.lrc]);
   const synced = lines.length > 0;
   const hasWordTiming = lines.some((l) => l.words.length > 0);
   const clock = time + offset;
@@ -90,9 +91,20 @@ export function Lyrics({ song, time, onSeek, onSong }: LyricsProps) {
         <div className="lyrics-source">
           <span className="eyebrow">Lirik</span>
           <span className="lyrics-origin">
-            {song.lyrics
-              ? `${song.lyrics.source}${synced ? (hasWordTiming ? ' · tersinkron per kata' : ' · tersinkron per baris') : ' · teks biasa'}`
-              : 'belum ada'}
+            {song.lyrics ? (
+              <>
+                {song.lyrics.source === 'Unison' ? (
+                  <a className="lyrics-credit" href="https://unison.betterlyrics.org" target="_blank" rel="noreferrer">
+                    Unison
+                  </a>
+                ) : (
+                  song.lyrics.source
+                )}
+                {synced ? (hasWordTiming ? ' · tersinkron kata/suku kata' : ' · tersinkron per baris') : ' · teks biasa'}
+              </>
+            ) : (
+              'belum ada'
+            )}
           </span>
         </div>
         <div className="lyrics-actions">
@@ -137,7 +149,7 @@ export function Lyrics({ song, time, onSeek, onSong }: LyricsProps) {
             className="textarea"
             rows={6}
             value={pasted}
-            placeholder={'Tempel lirik LRC di sini, mis.:\n[00:12.40] Baris pertama\n[00:18.02] Baris kedua'}
+            placeholder={'Tempel lirik di sini: LRC, LRC enhanced (<mm:ss.xx>), TTML, QRC, atau YRC\n[00:12.40] Baris pertama\n[00:18.02] <00:18.02>Ka<00:18.40>ta <00:18.80>per <00:19.10>su<00:19.30>ku <00:19.60>ka<00:19.90>ta'}
             onChange={(e) => setPasted(e.target.value)}
           />
           <button type="button" className="btn small" disabled={busy === 'save' || !pasted.trim()} onClick={runSave}>
@@ -158,9 +170,6 @@ export function Lyrics({ song, time, onSeek, onSong }: LyricsProps) {
           >
             {lines.map((line, i) => {
               const isActive = i === active;
-              const next = lines[i + 1];
-              const span = next ? Math.max(next.t - line.t, 0.5) : 8;
-              const progress = isActive ? Math.min(Math.max((clock - line.t) / span, 0), 1) : 0;
               return (
                 <button
                   key={`${line.t}-${i}`}
@@ -169,7 +178,6 @@ export function Lyrics({ song, time, onSeek, onSong }: LyricsProps) {
                   }}
                   type="button"
                   className={`lyric-line${isActive ? ' active' : ''}${i < active ? ' past' : ''}`}
-                  style={{ '--progress': `${progress * 100}%` } as CSSProperties}
                   onClick={() => onSeek(Math.max(line.t - offset, 0))}
                 >
                   {line.words.length > 0
@@ -198,7 +206,7 @@ export function Lyrics({ song, time, onSeek, onSong }: LyricsProps) {
       ) : (
         <div className="lyrics-empty">
           <p className="empty-title">Belum ada lirik untuk lagu ini.</p>
-          <p className="empty-copy">Cari otomatis di LRCLib, atau tempel lirik LRC yang sudah bertimestamp agar tampil tersinkron.</p>
+          <p className="empty-copy">Cari otomatis di LRCLib, atau tempel lirik bertimestamp (LRC, TTML, QRC, YRC) agar tampil tersinkron hingga per suku kata.</p>
         </div>
       )}
     </section>
